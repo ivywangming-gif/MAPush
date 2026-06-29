@@ -130,11 +130,21 @@ class Go1PushUpperWrapper(EmptyWrapper):
         return
 
     def reset_target_positions(self, env_ids):
+        if getattr(self.cfg.goal, "fixed_final_pos", False):
+            fixed = torch.tensor(
+                self.cfg.goal.received_final_pos,
+                device=self.device,
+                dtype=torch.float,
+            )
+            if fixed.dim() == 1:
+                fixed = fixed.unsqueeze(0).repeat(len(env_ids), 1)
+            self.final_target_pos[env_ids] = fixed[:len(env_ids)]
+            return
+
         new_positions = torch.randn(len(env_ids), 3, device="cuda")
         new_positions[:, 0] = new_positions[:, 0].abs() + 9.5
         new_positions[:, 1] = new_positions[:, 1] + 2 * torch.sign(new_positions[:, 1])
         new_positions[:, 2] = 0.1
-
         self.final_target_pos[env_ids] = new_positions
 
     def set_target_pos(self, target_pos):
@@ -169,11 +179,22 @@ class Go1PushUpperWrapper(EmptyWrapper):
         self.cfg.obstacle_state.obs2_pos = self.obs2_pos
         
         # init final goal position
-        self.final_target_pos = torch.randn(self.num_envs, 3, device="cuda")
-        self.final_target_pos[:, 0] = self.final_target_pos[:, 0].abs() + 9.5
-        # self.final_target_pos[:, 1] = torch.rand(self.final_target_pos[:, 1].shape) * 10 - 5  # random y freely
-        self.final_target_pos[:, 1] = self.final_target_pos[:, 1] + 3 * torch.sign(self.final_target_pos[:, 1])  #  farther y
-        self.final_target_pos[:, 2] = 0.1
+        if getattr(self.cfg.goal, "fixed_final_pos", False):
+            fixed = torch.tensor(
+                self.cfg.goal.received_final_pos,
+                device=self.device,
+                dtype=torch.float,
+            )
+            if fixed.dim() == 1:
+                self.final_target_pos = fixed.unsqueeze(0).repeat(self.num_envs, 1)
+            else:
+                self.final_target_pos = fixed
+        else:
+            self.final_target_pos = torch.randn(self.num_envs, 3, device="cuda")
+            self.final_target_pos[:, 0] = self.final_target_pos[:, 0].abs() + 9.5
+            self.final_target_pos[:, 1] = self.final_target_pos[:, 1] + 3 * torch.sign(self.final_target_pos[:, 1])
+            self.final_target_pos[:, 2] = 0.1
+
         self.set_target_pos(self.final_target_pos)
 
         # generate observation

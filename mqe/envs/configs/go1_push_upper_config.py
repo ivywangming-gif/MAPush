@@ -17,9 +17,13 @@ class Go1PushUpperCfg(Go1Cfg):
     # config of the robot 
     class asset(Go1Cfg.asset):
         terminate_after_contacts_on = []
-        file_npc = "{LEGGED_GYM_ROOT_DIR}/resources/objects/MiddleBox.urdf"
-        vertex_list = [[-0.50,-0.25],[ 0.50,-0.25],
-                       [ 0.25, 0.75],[-0.25, 0.75],]
+        file_npc = "{LEGGED_GYM_ROOT_DIR}/resources/objects/LongBox_1p6x0p8.urdf"
+        vertex_list = [
+            [-0.80, -0.40],
+            [ 0.80, -0.40],
+            [ 0.80,  0.40],
+            [-0.80,  0.40],
+        ]
         name_npc = "box"
         npc_collision = True
         fix_npc_base_link = False
@@ -126,7 +130,8 @@ class Go1PushUpperCfg(Go1Cfg):
         random_goal_theta_from_init = [-0.5 , 0.5] # [min, max]                     # target_theta_randomlization
         # receive goal pos from the user or high layer
         received_goal_pos = True
-        received_final_pos = [ 9.0, 0.0, 0.1]
+        fixed_final_pos = True
+        received_final_pos = [8.8, 0.0, 0.1]
         # use only for test mode(middle layer sequential task)
         sequential_goal_pos = False
         goal_poses = [
@@ -143,24 +148,24 @@ class Go1PushUpperCfg(Go1Cfg):
 
     class obstacle_state:
         # static goal pos
-        static_obs_pos = False
+        static_obs_pos = True
         init_state_class = Go1Cfg.init_state
         states_obs = [
             init_state_class(
-                pos = [ 4.0, 1.0, 0.1],
+                pos = [ 5.0,  1.05, 0.1],
                 rot = [ 0.0, 0.0, 0.0, 1.0],
                 lin_vel = [0.0, 0.0, 0.0],
                 ang_vel = [0.0, 0.0, 0.0],
             ),
             init_state_class(
-                pos = [ 6.5, -2, 0.1],
+                pos = [ 5.0, -1.05, 0.1],
                 rot = [ 0.0, 0.0, 0.0, 1.0],
                 lin_vel = [0.0, 0.0, 0.0],
                 ang_vel = [0.0, 0.0, 0.0],
             ),
         ]
         # random obs pos
-        random_obs_pos = True
+        random_obs_pos = False
         random_obs_x_range = [ 3.0, 14.0]                                  
         random_obs_y_range = [-7.5, 7.5]
         random_obs_rpy_range = dict(                                     # box_yaw_randomlization
@@ -238,14 +243,14 @@ class Go1PushUpperCfg(Go1Cfg):
             x= [-0.05, 0.05],
             y= [-0.03, 0.03],
         )
-        init_npc_base_pos_range = dict(                                     # box_pos_randomlization
-            x= [ 1.4, 1.6],
-            y= [-0.1, 0.1],
+        init_npc_base_pos_range = dict(
+            x= [ 0.0, 0.0],
+            y= [ 0.0, 0.0],
         )
-        init_npc_base_rpy_range = dict(                                     # box_yaw_randomlization
+        init_npc_base_rpy_range = dict(
             r= [-0.01, 0.01],
             p= [-0.01, 0.01],
-            y= [-np.pi/2-0.10,-np.pi/2+0.10],
+            y= [np.pi / 4, np.pi / 4],
         )
         friction_raige = [0.6, 0.7]
 
