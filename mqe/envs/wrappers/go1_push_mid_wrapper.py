@@ -49,12 +49,15 @@ def normalize_rpy(box_rpy):
 class Go1PushMidWrapper(EmptyWrapper):
     def __init__(self, env):
         super().__init__(env)
+        self.use_mode_condition = getattr(self.cfg.goal, "mode_condition", True)
+        self.mode_dim = 3 if self.use_mode_condition else 0
+        self.mode_yaw_threshold = getattr(self.cfg.rewards.scales, "mode_yaw_threshold", 0.25)
 
         if getattr(self.cfg.goal, "general_dist",False):
-            self.observation_space = spaces.Box(low=-float('inf'), high=float('inf'), shape=(3 + 3 * self.num_agents,), dtype=float)
+            self.observation_space = spaces.Box(low=-float('inf'), high=float('inf'), shape=(3 + 3 * self.num_agents + self.mode_dim,), dtype=float)
             pass
         else:
-            self.observation_space = spaces.Box(low=-float('inf'), high=float('inf'), shape=(2 + 3 * self.num_agents,), dtype=float)
+            self.observation_space = spaces.Box(low=-float('inf'), high=float('inf'), shape=(2 + 3 * self.num_agents + self.mode_dim,), dtype=float)
         self.action_space = spaces.Box(low=-1, high=1, shape=(3,), dtype=float)
         self.action_scale = torch.tensor([[[0.5, 0.5, 0.5],],], device="cuda").repeat(self.num_envs, self.num_agents, 1)
         
@@ -66,6 +69,11 @@ class Go1PushMidWrapper(EmptyWrapper):
         self.collision_punishment_scale = self.cfg.rewards.scales.collision_punishment_scale
         self.push_reward_scale = self.cfg.rewards.scales.push_reward_scale
         self.ocb_reward_scale = self.cfg.rewards.scales.ocb_reward_scale
+        self.yaw_alignment_reward_scale = getattr(self.cfg.rewards.scales, "yaw_alignment_reward_scale", 0.0)
+        self.yaw_progress_reward_scale = getattr(self.cfg.rewards.scales, "yaw_progress_reward_scale", 0.0)
+        self.twist_reward_scale = getattr(self.cfg.rewards.scales, "twist_reward_scale", 0.0)
+        self.torque_sign_reward_scale = getattr(self.cfg.rewards.scales, "torque_sign_reward_scale", 0.0)
+        self.contact_role_reward_scale = getattr(self.cfg.rewards.scales, "contact_role_reward_scale", 0.0)
         self.exception_punishment_scale = self.cfg.rewards.scales.exception_punishment_scale
 
         self.reward_buffer = {
@@ -76,8 +84,23 @@ class Go1PushMidWrapper(EmptyWrapper):
             "reach_target_reward":0,
             "push_reward":0,
             "ocb_reward":0,
+            "yaw_alignment_reward":0,
+            "yaw_progress_reward":0,
+            "twist_reward":0,
+            "torque_sign_reward":0,
+            "contact_role_reward":0,
             "step_count": 0,
         }
+
+    def _compute_mode_onehot(self, target_yaw, box_yaw):
+        yaw_err = target_yaw - box_yaw
+        yaw_err = (yaw_err + torch.pi) % (2 * torch.pi) - torch.pi
+        mode = torch.zeros(target_yaw.shape[0], target_yaw.shape[1], 3, device=self.device)
+        # mode 0: translate, mode 1: rotate_ccw, mode 2: rotate_cw
+        mode[:, :, 0] = (torch.abs(yaw_err) <= self.mode_yaw_threshold).float()
+        mode[:, :, 1] = (yaw_err > self.mode_yaw_threshold).float()
+        mode[:, :, 2] = (yaw_err < -self.mode_yaw_threshold).float()
+        return mode
 
     def _init_extras(self, obs):
         return
@@ -179,7 +202,11 @@ class Go1PushMidWrapper(EmptyWrapper):
             all_base_info = torch.cat(all_base_info, dim=2)
 
         if getattr(self.cfg.goal, "general_dist", False):
-            obs = torch.cat([rotated_target_pos[:,:,:2], rotated_target_rpy[:,:,2].unsqueeze(2), rotated_box_pos[:,:,:2], rotated_box_rpy[:,:,2].unsqueeze(2), all_base_info], dim=2)
+            if self.use_mode_condition:
+                mode_obs = self._compute_mode_onehot(rotated_target_rpy[:, :, 2], rotated_box_rpy[:, :, 2])
+                obs = torch.cat([rotated_target_pos[:,:,:2], rotated_target_rpy[:,:,2].unsqueeze(2), rotated_box_pos[:,:,:2], rotated_box_rpy[:,:,2].unsqueeze(2), all_base_info, mode_obs], dim=2)
+            else:
+                obs = torch.cat([rotated_target_pos[:,:,:2], rotated_target_rpy[:,:,2].unsqueeze(2), rotated_box_pos[:,:,:2], rotated_box_rpy[:,:,2].unsqueeze(2), all_base_info], dim=2)
         else:
             if all_base_info == []:
                 obs = torch.cat([rotated_target_pos[:,:,:2], rotated_box_pos[:,:,:2], rotated_box_rpy[:,:,2].unsqueeze(2)], dim=2)
@@ -261,7 +288,11 @@ class Go1PushMidWrapper(EmptyWrapper):
             all_base_info = torch.cat(all_base_info, dim=2)
 
         if getattr(self.cfg.goal, "general_dist", False):
-            obs = torch.cat([rotated_target_pos[:,:,:2], rotated_target_rpy[:,:,2].unsqueeze(2), rotated_box_pos[:,:,:2], rotated_box_rpy[:,:,2].unsqueeze(2), all_base_info], dim=2)
+            if self.use_mode_condition:
+                mode_obs = self._compute_mode_onehot(rotated_target_rpy[:, :, 2], rotated_box_rpy[:, :, 2])
+                obs = torch.cat([rotated_target_pos[:,:,:2], rotated_target_rpy[:,:,2].unsqueeze(2), rotated_box_pos[:,:,:2], rotated_box_rpy[:,:,2].unsqueeze(2), all_base_info, mode_obs], dim=2)
+            else:
+                obs = torch.cat([rotated_target_pos[:,:,:2], rotated_target_rpy[:,:,2].unsqueeze(2), rotated_box_pos[:,:,:2], rotated_box_rpy[:,:,2].unsqueeze(2), all_base_info], dim=2)
         else:
             if all_base_info == []:
                 obs = torch.cat([rotated_target_pos[:,:,:2], rotated_box_pos[:,:,:2], rotated_box_rpy[:,:,2].unsqueeze(2)], dim=2)
@@ -329,6 +360,88 @@ class Go1PushMidWrapper(EmptyWrapper):
             distance_reward = self.target_reward_scale * 100 * (2 * (past_distance - distance) - 0.01 * distance)
             reward[:, :] += distance_reward.unsqueeze(1).repeat(1, self.num_agents)
             self.reward_buffer["distance_to_target_reward"] += torch.sum(distance_reward).cpu()
+
+
+        # Mode-conditioned object twist + torque/contact rewards.
+        if (self.yaw_alignment_reward_scale != 0 or
+            self.yaw_progress_reward_scale != 0 or
+            self.twist_reward_scale != 0 or
+            self.torque_sign_reward_scale != 0 or
+            self.contact_role_reward_scale != 0):
+
+            if self.last_box_state is None:
+                self.last_box_state = copy(box_state)
+
+            last_box_quat = self.last_box_state[:, 3:7]
+            last_box_rpy = torch.stack(get_euler_xyz(last_box_quat), dim=1)
+
+            yaw_err = target_rpy[:, 2] - box_rpy[:, 2]
+            yaw_err = (yaw_err + torch.pi) % (2 * torch.pi) - torch.pi
+            yaw_err_abs = torch.abs(yaw_err)
+            desired_omega_sign = torch.sign(yaw_err)
+
+            rotate_gate = (yaw_err_abs > self.mode_yaw_threshold).float()
+            translate_gate = 1.0 - rotate_gate
+
+            last_yaw_err = target_rpy[:, 2] - last_box_rpy[:, 2]
+            last_yaw_err = (last_yaw_err + torch.pi) % (2 * torch.pi) - torch.pi
+            last_yaw_err_abs = torch.abs(last_yaw_err)
+
+            yaw_progress = last_yaw_err_abs - yaw_err_abs
+            yaw_alignment = torch.exp(-yaw_err_abs / 0.35)
+
+            yaw_alignment_reward = self.yaw_alignment_reward_scale * yaw_alignment
+            yaw_progress_reward = self.yaw_progress_reward_scale * yaw_progress
+
+            # Desired object twist reward.
+            target_vec = target_pos[:, :2] - box_pos[:, :2]
+            target_dir = target_vec / (torch.norm(target_vec, dim=1, keepdim=True) + 1e-6)
+            box_vel_xy = box_state[:, 7:9]
+            box_omega_z = box_state[:, 12]
+
+            trans_progress = torch.sum(box_vel_xy * target_dir, dim=1)
+            rot_progress = box_omega_z * desired_omega_sign
+
+            twist_reward = self.twist_reward_scale * (
+                translate_gate * torch.tanh(trans_progress / 0.35)
+                + rotate_gate * torch.tanh(rot_progress / 0.45)
+            )
+
+            reward[:, :] += (yaw_alignment_reward + yaw_progress_reward + twist_reward).unsqueeze(1).repeat(1, self.num_agents)
+
+            self.reward_buffer["yaw_alignment_reward"] += torch.sum(yaw_alignment_reward).cpu()
+            self.reward_buffer["yaw_progress_reward"] += torch.sum(yaw_progress_reward).cpu()
+            self.reward_buffer["twist_reward"] += torch.sum(twist_reward).cpu()
+
+            # Torque-sign and role-conditioned contact region reward.
+            contact_role_total = torch.zeros((self.num_envs,), device=self.device)
+            torque_total = torch.zeros((self.num_envs,), device=self.device)
+
+            for i in range(self.num_agents):
+                r_world = base_pos[:, i, :2] - box_pos[:, :2]
+                v_world = base_vel[:, i, :2]
+                torque_proxy = r_world[:, 0] * v_world[:, 1] - r_world[:, 1] * v_world[:, 0]
+
+                torque_reward_i = self.torque_sign_reward_scale * rotate_gate * torch.tanh((torque_proxy * desired_omega_sign) / 0.25)
+                reward[:, i] += torque_reward_i
+                torque_total += torque_reward_i
+
+                rotation_matrix = rotation_matrix_2D(-box_rpy[:, 2])
+                r_obj = torch.bmm(rotation_matrix, r_world.unsqueeze(2)).squeeze(2)
+
+                # Diagonal role targets for rotation.
+                role_x = torch.ones_like(desired_omega_sign) * (0.65 if i == 0 else -0.65)
+                role_y = (-desired_omega_sign * 0.55) if i == 0 else (desired_omega_sign * 0.55)
+                role_target = torch.stack([role_x, role_y], dim=1)
+
+                role_dist = torch.norm(r_obj - role_target, dim=1)
+                role_reward_i = self.contact_role_reward_scale * rotate_gate * torch.exp(-role_dist / 0.55)
+
+                reward[:, i] += role_reward_i
+                contact_role_total += role_reward_i
+
+            self.reward_buffer["torque_sign_reward"] += torch.sum(torque_total).cpu()
+            self.reward_buffer["contact_role_reward"] += torch.sum(contact_role_total).cpu()
 
         # calculate distance from each robot to box reward
         if self.approach_reward_scale != 0:

@@ -65,3 +65,15 @@ __pycache__
 operation.md
 test copy.py
 core
+# experiment outputs
+log/
+results/
+*.log
+*.log.gz
+__pycache__/
+*.pyc
+
+# temporary backups
+*.bak*
+*.strict_narrow_backup
+*.before_*
