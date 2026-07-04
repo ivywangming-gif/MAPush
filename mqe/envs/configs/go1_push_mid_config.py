@@ -96,18 +96,18 @@ class Go1PushMidCfg(Go1Cfg):
     class rewards(Go1Cfg.rewards):
         expanded_ocb_reward = True # if True, the reward will be given based on Circular Arc Interpolation Trajectory
         class scales:
-            target_reward_scale = 0.00325                
+            target_reward_scale = 0.004                
             approach_reward_scale = 0.00075
             collision_punishment_scale = -0.0025
-            push_reward_scale = 0.0015
-            ocb_reward_scale = 0.004
+            push_reward_scale = 0.0
+            ocb_reward_scale = 0.001
             reach_target_reward_scale = 10
-            yaw_alignment_reward_scale = 0.0015
-            yaw_progress_reward_scale = 0.25
-            twist_reward_scale = 0.004
-            torque_sign_reward_scale = 0.003
-            contact_role_reward_scale = 0.0025
-            mode_yaw_threshold = 0.25
+            yaw_alignment_reward_scale = 0.0010
+            yaw_progress_reward_scale = 0.18
+            twist_reward_scale = 0.006
+            torque_sign_reward_scale = 0.006
+            contact_role_reward_scale = 0.004
+            mode_yaw_threshold = 0.22
             exception_punishment_scale = -5
 
     # goal setting
@@ -118,12 +118,12 @@ class Go1PushMidCfg(Go1Cfg):
         goal_rpy = [  0.0, 0.0, 0.0]
         # random goal pos
         random_goal_pos = True
-        random_goal_distance_from_init = [1.5 , 3.0]                    # target_pos_randomlization
-        random_goal_theta_from_init = [-0.35, 0.35] # [min, max]       # target_theta_randomlization
+        random_goal_distance_from_init = [1.2 , 3.0]                    # target_pos_randomlization
+        random_goal_theta_from_init = [-np.pi, np.pi] # [min, max]       # target_theta_randomlization
         random_goal_rpy_range = dict(
             r= [-0.01, 0.01],
             p= [-0.01, 0.01],
-            y= [-0.05, 0.05],
+            y= [-np.pi, np.pi],
         )
         # receive goal pos from the user or high layer
         received_goal_pos = False
@@ -137,8 +137,27 @@ class Go1PushMidCfg(Go1Cfg):
             [ 6.0, 0.0, 0.1],
             [ 7.0, 0.0, 0.1]]
         general_dist = True   # if True, orientation of the goal
-        yaw_active = True      # if True, the general_dist will calculated based on the yaw angle
-        THRESHOLD = 1.0        # the threshold of completion
+        yaw_active = False      # if True, the general_dist will calculated based on the yaw angle
+        THRESHOLD = 1.0        # legacy threshold; v2 uses separated pose success below
+        use_separate_pose_success = True
+        pos_success_threshold = 0.30
+        yaw_success_threshold = 0.18
+
+        # v2 mid-level SE(2) target sampling. This does not require upper-level changes.
+        target_pose_sampling = True
+        pose_task_mix = dict(
+            rot_only = 0.35,
+            translate_only = 0.25,
+            mixed = 0.40,
+        )
+        target_yaw_delta_range = [-np.pi, np.pi]
+        translate_only_yaw_delta_range = [-0.10, 0.10]
+        rot_only_goal_distance_range = [0.0, 0.20]
+        mixed_goal_distance_range = [1.2, 3.0]
+
+        # v2 observation
+        mode_condition = True
+        pose_twist_obs = True
         # check the goal setting
         check_setting = [static_goal_pos, random_goal_pos, received_goal_pos, sequential_goal_pos]
         if check_setting.count(True) != 1:
@@ -208,7 +227,7 @@ class Go1PushMidCfg(Go1Cfg):
         init_npc_rpy_range = dict(
             r= [-0.01, 0.01],
             p= [-0.01, 0.01],
-            y= [0.55, 1.05],
+            y= [-np.pi, np.pi],
         )
         friction_range = [0.5, 0.6]                                       # friction_randomlization
 

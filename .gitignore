@@ -77,3 +77,11 @@ __pycache__/
 *.bak*
 *.strict_narrow_backup
 *.before_*
+
+# local experiment outputs
+datasets/
+log/
+results/
+*.log
+__pycache__/
+*.pyc
